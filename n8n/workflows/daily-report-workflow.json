@@ -1,0 +1,80 @@
+{
+  "name": "Peak — Daily Lead Report (8am Slack Summary)",
+  "nodes": [
+    {
+      "id": "schedule-trigger",
+      "name": "Daily 8am Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.1,
+      "position": [240, 300],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 8 * * 1-5"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "fetch-stats",
+      "name": "Fetch Daily Stats",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 3,
+      "position": [460, 300],
+      "parameters": {
+        "method": "GET",
+        "url": "http://app:3000/api/daily-stats",
+        "options": {
+          "timeout": 10000
+        }
+      }
+    },
+    {
+      "id": "format-report",
+      "name": "Format Report",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [680, 300],
+      "parameters": {
+        "jsCode": "const stats = $input.first().json;\nconst qualRate = stats.total > 0 ? Math.round((stats.qualified / stats.total) * 100) : 0;\nconst bookRate = stats.qualified > 0 ? Math.round((stats.booked / stats.qualified) * 100) : 0;\n\nreturn [{\n  json: {\n    text: `📊 *Daily Lead Report — ${stats.date}*\\n\\n• Leads today: ${stats.total}\\n• Qualified: ${stats.qualified} (${qualRate}% rate)\\n• Booked: ${stats.booked} (${bookRate}% close rate)\\n• Disqualified: ${stats.cold}\\n• Avg lead score: ${stats.avg_score || 0}/10\\n\\n_Powered by Peak AI System_`\n  }\n}];"
+      }
+    },
+    {
+      "id": "send-slack",
+      "name": "Send Slack Report",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 3,
+      "position": [900, 300],
+      "parameters": {
+        "method": "POST",
+        "url": "={{$env[\"SLACK_WEBHOOK_URL\"]}}",
+        "sendBody": true,
+        "jsonBody": "={{ JSON.stringify($json) }}"
+      }
+    }
+  ],
+  "connections": {
+    "Daily 8am Trigger": {
+      "main": [
+        [{ "node": "Fetch Daily Stats", "type": "main", "index": 0 }]
+      ]
+    },
+    "Fetch Daily Stats": {
+      "main": [
+        [{ "node": "Format Report", "type": "main", "index": 0 }]
+      ]
+    },
+    "Format Report": {
+      "main": [
+        [{ "node": "Send Slack Report", "type": "main", "index": 0 }]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "tags": ["peak-home-services", "reporting"]
+}

@@ -1,0 +1,97 @@
+{
+  "name": "Peak — Lead Intake (GHL Form → AI Qualifier)",
+  "nodes": [
+    {
+      "id": "webhook-trigger",
+      "name": "GHL Form Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [240, 300],
+      "parameters": {
+        "path": "ghl-lead-intake",
+        "responseMode": "onReceived",
+        "responseData": "allEntries",
+        "responseCode": 200
+      }
+    },
+    {
+      "id": "validate-payload",
+      "name": "Validate Payload",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [460, 300],
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{$json[\"body\"][\"type\"]}}",
+              "operation": "isNotEmpty"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "forward-to-app",
+      "name": "Forward to Peak Server",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 3,
+      "position": [680, 240],
+      "parameters": {
+        "method": "POST",
+        "url": "http://app:3000/webhook/ghl",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "x-ghl-signature",
+              "value": "={{$env[\"WEBHOOK_SECRET\"]}}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": []
+        },
+        "jsonBody": "={{$json[\"body\"]}}",
+        "options": {
+          "timeout": 10000
+        }
+      }
+    },
+    {
+      "id": "error-notify",
+      "name": "Slack Error Alert",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 3,
+      "position": [680, 400],
+      "parameters": {
+        "method": "POST",
+        "url": "={{$env[\"SLACK_WEBHOOK_URL\"]}}",
+        "sendBody": true,
+        "jsonBody": "{\"text\": \"⚠️ Lead intake webhook failed — invalid payload received at {{$now}}\"}"
+      }
+    }
+  ],
+  "connections": {
+    "GHL Form Webhook": {
+      "main": [
+        [{ "node": "Validate Payload", "type": "main", "index": 0 }]
+      ]
+    },
+    "Validate Payload": {
+      "main": [
+        [{ "node": "Forward to Peak Server", "type": "main", "index": 0 }],
+        [{ "node": "Slack Error Alert", "type": "main", "index": 0 }]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "tags": ["peak-home-services", "lead-intake"]
+}

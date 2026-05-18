@@ -1,0 +1,94 @@
+{
+  "name": "Peak — SMS Reply Handler (GHL → AI Conversation)",
+  "nodes": [
+    {
+      "id": "sms-webhook",
+      "name": "Inbound SMS Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [240, 300],
+      "parameters": {
+        "path": "ghl-sms-reply",
+        "responseMode": "onReceived",
+        "responseData": "allEntries",
+        "responseCode": 200
+      }
+    },
+    {
+      "id": "check-message",
+      "name": "Has Message Body?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [460, 300],
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{$json[\"body\"][\"body\"] || $json[\"body\"][\"message\"]}}",
+              "operation": "isNotEmpty"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "forward-sms",
+      "name": "Forward to Peak Server",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 3,
+      "position": [680, 240],
+      "parameters": {
+        "method": "POST",
+        "url": "http://app:3000/webhook/sms-reply",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "x-ghl-signature",
+              "value": "={{$env[\"WEBHOOK_SECRET\"]}}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "jsonBody": "={{$json[\"body\"]}}",
+        "options": {
+          "timeout": 30000
+        }
+      }
+    },
+    {
+      "id": "sms-error-notify",
+      "name": "Slack SMS Error Alert",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 3,
+      "position": [680, 400],
+      "parameters": {
+        "method": "POST",
+        "url": "={{$env[\"SLACK_WEBHOOK_URL\"]}}",
+        "sendBody": true,
+        "jsonBody": "{\"text\": \"⚠️ SMS reply webhook failed — no message body in payload at {{$now}}\"}"
+      }
+    }
+  ],
+  "connections": {
+    "Inbound SMS Webhook": {
+      "main": [
+        [{ "node": "Has Message Body?", "type": "main", "index": 0 }]
+      ]
+    },
+    "Has Message Body?": {
+      "main": [
+        [{ "node": "Forward to Peak Server", "type": "main", "index": 0 }],
+        [{ "node": "Slack SMS Error Alert", "type": "main", "index": 0 }]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "tags": ["peak-home-services", "sms"]
+}
